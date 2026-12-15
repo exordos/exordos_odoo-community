@@ -3,7 +3,7 @@
   "element_name": "odoo-community",
   "element_version": "19.0.0",
   "plan": {
-    "element_description": "Integrated open-source ERP suite: CRM, sales, invoicing, inventory, purchasing, manufacturing, HR, POS and website apps sharing ",
+    "element_description": "Integrated open-source ERP suite: CRM, sales, invoicing, inventory, purchasing, manufacturing, HR, POS and website apps sharing a common database and web interface.",
     "source_path": ".",
     "variables": {
       "domain": {
