@@ -1,0 +1,193 @@
+{
+  "format": 1,
+  "element_name": "odoo-community",
+  "element_version": "19.0.0",
+  "plan": {
+    "element_description": "Integrated open-source ERP suite: CRM, sales, invoicing, inventory, purchasing, manufacturing, HR, POS and website apps sharing ",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain users reach this Odoo instance on; the realm publishes the app at EXORDOS_PUBLIC_URL, and Odoo's per-database base URL (web.base.url) is set inside Odoo's System Parameters."
+      },
+      "ODOO_WORKERS": {
+        "secret": false,
+        "default": 0,
+        "description": "0 = single threaded process (HTTP, longpolling and cron in one process); N>0 = prefork with N HTTP workers plus a gevent longpolling process and cron workers spawned by the master."
+      },
+      "ODOO_DATA_DIR": {
+        "secret": false,
+        "default": "/var/lib/odoo-community",
+        "description": "Data directory holding the filestore (attachments/binaries) and session files."
+      },
+      "ODOO_DBFILTER": {
+        "secret": false,
+        "default": null,
+        "description": "Regexp limiting which PostgreSQL databases the web UI exposes; unset serves every database the role can reach (e.g. set ^app$ to pin the one database)."
+      },
+      "ODOO_PROXY_MODE": {
+        "secret": false,
+        "default": true,
+        "description": "Trust X-Forwarded-* headers from the realm's reverse proxy (HTTPS termination happens there)."
+      },
+      "ODOO_ADMIN_PASSWD": {
+        "secret": true,
+        "default": null,
+        "description": "Master (database manager) password gating create/drop/backup/restore of databases at /web/database/manager."
+      },
+      "ODOO_SERVER_WIDE_MODULES": {
+        "secret": false,
+        "default": "base,rpc,web",
+        "description": "Server-wide modules loaded for every database (--load); add e.g. 'mail' only if wanted globally."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {
+          "PGHOST": "host",
+          "PGPORT": "port",
+          "PGUSER": "user",
+          "PGDATABASE": "database",
+          "PGPASSWORD": "password"
+        },
+        "need": "PostgreSQL database",
+        "note": "All business data; one database per Odoo instance, psycopg2 2.9 via libpq PG* env vars. Odoo refuses the 'postgres' role and auto-creates and initializes the target database on first boot (the role needs CREATE DATABASE).",
+        "class": "database",
+        "disable": [],
+        "element": "dbaas",
+        "fallback": "",
+        "provides": "postgres",
+        "required": true,
+        "satisfied_by": "catalog"
+      },
+      {
+        "env": {},
+        "need": "SMTP mail server (outgoing mail)",
+        "note": "Global SMTP fallback only; mail is normally configured per-database inside Odoo. Left unset the default localhost:25 simply fails to send; the application boots and runs fine without mail.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "ODOO_SMTP_SERVER",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Odoo publisher-warranty / update ping to services.odoo.com",
+        "note": "The mail addon's cron (addons/mail/models/update.py) POSTs to config publisher_warranty_url; an empty URL makes the request fail and the cron swallows the error. Not active at all unless the mail module is installed.",
+        "class": "telemetry",
+        "disable": [
+          {
+            "name": "ODOO_PUBLISHER_WARRANTY_URL",
+            "when": "run",
+            "value": ""
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "VoIP SFU server for Discuss (ODOO_SFU_URL / ODOO_SFU_KEY)",
+        "note": "Read by addons/mail/tools/discuss.py for the VoIP feature; unset means the feature stays off.",
+        "class": "realtime",
+        "disable": [
+          {
+            "name": "ODOO_SFU_URL",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "ODOO_SFU_KEY",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "odoo",
+        "root": false,
+        "ports": [
+          8069,
+          8072
+        ],
+        "command": "./odoo-bin",
+        "ui_port": 8069,
+        "workdir": ".",
+        "root_reason": ""
+      }
+    ],
+    "setup": {
+      "guides": [
+        "python"
+      ],
+      "runtime": "python3.12",
+      "state_dirs": [
+        {
+          "path": "/var/lib/odoo-community",
+          "what": "Filestore (attachments and binaries), sessions; created and managed by Odoo via ODOO_DATA_DIR",
+          "owner": ""
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [],
+      "data_disk_size": 10,
+      "system_packages": [
+        "build-essential",
+        "libpq-dev",
+        "libldap-dev",
+        "libsasl2-dev"
+      ],
+      "install_commands": [
+        "pip install -r requirements.txt"
+      ],
+      "migrate_commands": [
+        "./odoo-bin -u all --stop-after-init"
+      ]
+    }
+  },
+  "fingerprint": {
+    "files": {
+      "addons/iot_box_image/configuration/requirements.txt": "adffe2c0f22c8baaf7c118074e27b20df5f1ce6c790680eef3c671d3b1a1dc85",
+      "requirements.txt": "f788198a2368e4f38e6a2bdaee2f35af096bcc23943b6c753a9f0192a2dda9f8",
+      "setup.cfg": "235de5cad239617746728312ee4749d883c32376f30c063ef31e4f0083880913",
+      "setup.py": "ad26a2cba1d54c3f3d4f0425d0a33beae32219d4599a80e5ad31b37ee57154a8"
+    },
+    "settings": [
+      "DEBUG",
+      "ODOO_BUS_PUBLIC_SAMESITE_WS",
+      "ODOO_FAKETIME_TEST_MODE",
+      "ODOO_NOTIFY_FUNCTION",
+      "ODOO_NOTIFY_PAYLOAD_MAX_LENGTH",
+      "ODOO_SFU_KEY",
+      "ODOO_SFU_URL",
+      "REMOTE_ADDR",
+      "REPO",
+      "VERSION",
+      "XAUTHORITY"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/odoo/odoo/archive/refs/heads/19.0.tar.gz",
+    "ref": ""
+  }
+}

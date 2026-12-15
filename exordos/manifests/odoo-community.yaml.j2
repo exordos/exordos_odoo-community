@@ -1,0 +1,271 @@
+name: odoo-community
+tags:
+- user
+description: 'Integrated open-source ERP suite: CRM, sales, invoicing, inventory, purchasing, manufacturing, HR, POS and website apps sharing '
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.6.8
+  dbaas:
+    from_version: 2.2.4
+  ecosystem_realm:
+    from_version: 0.6.8
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  pg18:
+    element: $dbaas
+    kind: resource
+    link: $dbaas.types.postgres.versions.$pg18
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    link: $core.vs.variables.$realm_ingress_ipv4
+    kind: resource
+resources:
+  $core.compute.nodes:
+    odoo_community_node:
+      name: odoo-community
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $odoo-community.imports.$var_default_cores:value
+      ram: $odoo-community.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 10
+          image: "{{ images.odoo_community }}"
+          label: root
+        - size: $core.vs.variables.$odoo_community_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    odoo_community_realm_ingress_ipv4:
+      name: odoo_community_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    odoo_community_realm_public_scheme:
+      name: odoo_community_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    odoo_community_realm_public_record:
+      name: odoo_community_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags:
+      - user
+    odoo_community_data_disk_size:
+      name: odoo_community_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    odoo_community_realm_ingress_ipv4:
+      name: odoo_community_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$odoo_community_realm_ingress_ipv4:uuid
+      value: $odoo-community.imports.$var_realm_ingress_ipv4:value
+    odoo_community_realm_public_scheme:
+      name: odoo_community_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$odoo_community_realm_public_scheme:uuid
+      value: https
+    odoo_community_realm_public_record:
+      name: odoo_community_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$odoo_community_realm_public_record:uuid
+      value: odoo-community
+    odoo_community_data_disk_size:
+      name: odoo-community data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 10
+      variable: $core.vs.variables.$odoo_community_data_disk_size:uuid
+  $core.config.configs:
+    odoo_community_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/odoo-community/odoo-community.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$odoo_community_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_odoo-community-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain users reach this Odoo instance on; the realm publishes the app at EXORDOS_PUBLIC_URL, and Odoo's per-database base URL (web.base.url) is set inside Odoo's System Parameters.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # N>0 = prefork: N HTTP workers plus a gevent longpolling/websocket process (port 8072) and cron workers, all spawned by the master. The realm publishes 8072 and only prefork binds it, so keep this > 0; 0 = single threaded process (HTTP and cron in one process, nothing listening on 8072). Tune to roughly 2x CPU cores + 1.
+          ODOO_WORKERS=4
+          # Data directory holding the filestore (attachments/binaries) and session files.
+          ODOO_DATA_DIR=/var/lib/odoo-community
+          # Regexp limiting which PostgreSQL databases the web UI exposes; pinned to the one database this element provisions.
+          ODOO_DBFILTER='^{$dbaas.types.postgres.instances.$odoo_community_postgres.databases.$odoo_community_postgres_db:name}$'
+          # Trust X-Forwarded-* headers from the realm's reverse proxy (HTTPS termination happens there).
+          ODOO_PROXY_MODE=true
+          # Server-wide modules loaded for every database (--load); add e.g. 'mail' only if wanted globally.
+          ODOO_SERVER_WIDE_MODULES=base,rpc,web
+          # Switched off (the plan's dependencies): SMTP mail server (outgoing mail).
+          # ODOO_SMTP_SERVER: left unset - off without it.
+          # Switched off (the plan's dependencies): Odoo publisher-warranty / update ping to services.odoo.com.
+          ODOO_PUBLISHER_WARRANTY_URL=''
+          # Switched off (the plan's dependencies): VoIP SFU server for Discuss (ODOO_SFU_URL / ODOO_SFU_KEY).
+          # ODOO_SFU_URL: left unset - off without it.
+          # ODOO_SFU_KEY: left unset - off without it.
+          PGHOST='{$dbaas.types.postgres.instances.$odoo_community_postgres:join(ipsv4)}'
+          PGPORT='5432'
+          PGUSER='{$dbaas.types.postgres.instances.$odoo_community_postgres.users.$odoo_community_postgres_user:name}'
+          PGDATABASE='{$dbaas.types.postgres.instances.$odoo_community_postgres.databases.$odoo_community_postgres_db:name}'
+          PGPASSWORD='{$core.secret.passwords.$odoo_community_postgres_password:value}'
+          ODOO_ADMIN_PASSWD='{$core.secret.passwords.$odoo_community_secret_odoo_admin_passwd:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$odoo_community_realm_public_scheme:value}://{$core.dns.domains.records.$odoo_community_dns:full_name}'
+          "
+  $core.em.services:
+    odoo_community_odoo:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: odoo-community-odoo
+      path: /usr/local/libexec/elementizer/odoo-community/run.sh . ./odoo-bin
+      user: app
+      target:
+        kind: node
+        node: $core.compute.nodes.$odoo_community_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $odoo-community.imports.$core_lb.backend_pools:
+    odoo_community_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $odoo-community.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$odoo_community_node:default_network:ipv4
+        port: 8069
+        weight: 1
+    odoo_community_port_8072_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $odoo-community.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$odoo_community_node:default_network:ipv4
+        port: 8072
+        weight: 1
+  $odoo-community.imports.$core_lb.vhosts:
+    odoo_community_port_8072:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $odoo-community.imports.$core_lb:uuid
+      protocol: tcp
+      port: 8072
+    odoo_community_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $odoo-community.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$odoo_community_dns:full_name
+      protocol: http
+      port: 80
+  $core.dns.domains.records:
+    odoo_community_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$odoo_community_realm_public_record:value
+        address: $core.vs.variables.$odoo_community_realm_ingress_ipv4:value
+  $core.network.lb.$core_lb.vhosts.$odoo_community_http.routes:
+    odoo_community_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$odoo_community_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$odoo_community_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.network.lb.$core_lb.vhosts.$odoo_community_port_8072.routes:
+    odoo_community_port_8072_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$odoo_community_port_8072:uuid
+      condition:
+        kind: raw
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$odoo_community_port_8072_pool:uuid
+  $core.secret.passwords:
+    odoo_community_postgres_password:
+      name: odoo_community_postgres_password
+      description: odoo-community database password
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    odoo_community_secret_odoo_admin_passwd:
+      name: odoo_community_secret_odoo_admin_passwd
+      description: odoo-community ODOO_ADMIN_PASSWD
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+  $dbaas.types.postgres.instances:
+    odoo_community_postgres:
+      name: odoo-community-postgres
+      nodes_number: 1
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cpu: 1
+      ram: 1024
+      disk_size: 15
+      version: $odoo-community.imports.$pg18:uuid
+  $dbaas.types.postgres.instances.$odoo_community_postgres.users:
+    odoo_community_postgres_user:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: odoo_community_postgres_user
+      password: $core.secret.passwords.$odoo_community_postgres_password:value
+      instance: $dbaas.types.postgres.instances.$odoo_community_postgres:uuid
+  $dbaas.types.postgres.instances.$odoo_community_postgres.databases:
+    odoo_community_postgres_db:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: odoo_community_postgres_db
+      owner: $dbaas.types.postgres.instances.$odoo_community_postgres.users.$odoo_community_postgres_user:uuid
+      instance: $dbaas.types.postgres.instances.$odoo_community_postgres:uuid
+exports:
+  var_odoo_community_realm_ingress_ipv4:
+    link: $core.vs.variables.$odoo_community_realm_ingress_ipv4
+  var_odoo_community_realm_public_scheme:
+    link: $core.vs.variables.$odoo_community_realm_public_scheme
+  var_odoo_community_realm_public_record:
+    link: $core.vs.variables.$odoo_community_realm_public_record
+  elementizer_publication_pool_odoo_community_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$odoo_community_ui_pool
